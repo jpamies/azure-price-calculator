@@ -3,14 +3,19 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "main": "dist-mcp/mcp/azure-function.js",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:mcp": "tsc --project tsconfig.mcp.json",
     "preview": "vite preview --port 4173",
+    "mcp": "node mcp/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/**/*.test.ts\" \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@azure/functions": "^4.17.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

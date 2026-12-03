@@ -37,6 +37,68 @@ publishes together with the app.
   <img src="docs/screenshots/mobile-dark.png" alt="Mobile layout in dark mode" width="26%">
 </p>
 
+## Local MCP (VS Code and other clients)
+
+Use the calculator from an MCP client without deploying a server. MCP runs locally over `stdio`,
+uses the same pricing engine as the web app, and downloads only the catalog and the price shards
+it needs from the existing public GitHub Pages snapshot. There is no extra hosting, Azure account,
+API key, or Microsoft Calculator sign-in. Your estimate configuration is not sent to GitHub
+Pages; the data requests reveal the services and regions queried to fetch shards.
+
+1. Clone this repo, install Node.js ≥ 22.18, and run `npm ci --prefix web` from the repo root.
+2. With the repo as your VS Code workspace root, add this to `.vscode/mcp.json`:
+
+   ```json
+   {
+     "servers": {
+       "azure-price-calculator": {
+         "type": "stdio",
+         "command": "node",
+         "args": ["${workspaceFolder}/web/mcp/server.ts"]
+       }
+     }
+   }
+   ```
+
+3. Start the server from the **MCP: List Servers** command in VS Code. For another MCP client,
+   configure `node` with one argument: the absolute path to `web/mcp/server.ts`.
+
+| Tool | Purpose |
+|---|---|
+| `search_catalog` | Find exact service names and region keys. |
+| `search_vm_sizes` | Find ARM SKU names and available vCPU/RAM metadata in a region. |
+| `search_meters` | Find retail meters for a service and region (`_global` for regionless meters). |
+| `price_estimate` | Calculate an estimate of 1–25 items in USD, with per-item results, totals and assumptions. |
+
+Example request to `price_estimate`: `{"items":[{"moduleId":"vm","region":"westeurope","config":{"armSkuName":"Standard_D2s_v5","os":"linux","instances":2,"hoursPerMonth":730,"commitment":"payg"}}]}`.
+The same six modules as the web app are supported. Omitted config fields use the calculator's
+defaults; the effective configuration is returned with each item. For `generic`, set `serviceName`
+and copy the meter fields returned by `search_meters` into `config`.
+
+Check `complete`, per-item messages and `snapshot.stale` before quoting totals; unavailable
+items are not priced, not free. The local process checks the latest manifest at most every five
+minutes and keeps a bounded in-memory shard cache. Internet access is required. This is a
+read-only, USD-only integration: it does not save to the web app, publish links, or provision Azure resources.
+
+### Azure Functions adapter
+
+The MCP also has an Azure Functions HTTP adapter. Build it with `npm run build:mcp` in `web`;
+the Function route is `/api/mcp`. By default it requires a function key in the `x-functions-key`
+header. Function keys are shared secrets: protect them, rotate them when needed, and do not put
+them in URLs or source control.
+
+For Entra-protected hosting, set `MCP_AUTH_MODE=entra` and set `MCP_ALLOWED_PRINCIPAL_IDS` to a
+comma-separated list of permitted Entra object IDs. This mode requires App Service authentication
+to be enabled; it checks the authenticated principal's object ID before processing each request.
+Configure the platform to validate tokens and reject anonymous requests, restrict the tenant,
+audience and client applications, and verify those controls before exposing the endpoint. Setting
+the app variables alone does not configure or replace platform authentication.
+
+Azure Functions Core Tools disables function-key checks when running locally. Do not expose a
+local instance publicly. The adapter rejects cross-origin requests and payloads over 1 MiB;
+configure the same request limit on the Function App to limit buffering by the platform.
+This adapter is not deployed by GitHub Pages.
+
 ## Deploy your own (GitHub Pages)
 
 1. Create an empty GitHub repository and push this project to `main`:

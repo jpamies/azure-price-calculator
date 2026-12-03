@@ -208,21 +208,22 @@ async function purgeOtherDates(pricesDate: string): Promise<void> {
   }
 }
 
-async function fetchCatalog(): Promise<Catalog> {
-  const manifest = await loadManifest();
+type ReadIndex = (path: string, label: string) => Promise<unknown>;
+
+/** Assemble a catalog from one manifest using the caller's data transport. */
+export async function readCatalog(manifest: Manifest, read: ReadIndex): Promise<Catalog> {
   const p = manifest.paths;
   const optional = (what: string) => (e: unknown) => {
     console.warn(`[azcalc] ${what} unavailable: ${message(e)}`);
     return null;
   };
   const [services, regions, shardIndex, vmSkus, fx] = await Promise.all([
-    fetchJson(dataUrl(p.services), "the service index"),
-    fetchJson(dataUrl(p.regions), "the region index"),
-    p.shards ? fetchJson(dataUrl(p.shards), "the shard index") : Promise.resolve(manifest.shards ?? {}),
-    fetchJson(dataUrl(p.vmSkus), "VM specs").catch(optional("VM specs")),
-    fetchJson(dataUrl(p.fx), "exchange rates").catch(optional("Exchange rates")),
+    read(p.services, "the service index"),
+    read(p.regions, "the region index"),
+    p.shards ? read(p.shards, "the shard index") : Promise.resolve(manifest.shards ?? {}),
+    read(p.vmSkus, "VM specs").catch(optional("VM specs")),
+    read(p.fx, "exchange rates").catch(optional("Exchange rates")),
   ]);
-  void purgeOtherDates(manifest.pricesDate);
   return {
     manifest,
     services: parseServices(services),
@@ -231,6 +232,13 @@ async function fetchCatalog(): Promise<Catalog> {
     fx: parseFx(fx, manifest.pricesDate),
     shards: parseShardIndex(shardIndex),
   };
+}
+
+async function fetchCatalog(): Promise<Catalog> {
+  const manifest = await loadManifest();
+  const catalog = await readCatalog(manifest, (path, label) => fetchJson(dataUrl(path), label));
+  void purgeOtherDates(manifest.pricesDate);
+  return catalog;
 }
 
 /**
